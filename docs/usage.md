@@ -2,12 +2,34 @@
 
 [Project overview](../README.md)
 
-## Requirements
+## Option 1: Standalone Windows `.exe` (no Python required)
+
+Download **`EyeRestApp.exe`** from the [GitHub Releases](https://github.com/laksheta/eye-rest-app/releases) page and double-click it to run silently in the Windows system tray.
+
+To enable auto-start on login, right-click the tray icon → **Settings** → check **Start with Windows** → **Save**.
+
+### Building `EyeRestApp.exe` yourself (reproducible)
+
+From the repository root in PowerShell (after first-time Python setup below):
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\scripts\build_exe.ps1
+```
+
+This installs PyInstaller into `.venv` if needed, renders the `.ico` icon, and outputs a single-file, windowless executable at `dist\EyeRestApp.exe`.
+
+---
+
+## Option 2: Python `.venv` + Start Menu shortcut (recommended for local dev)
+
+Best if you plan to edit or pull updates regularly: instant startup, zero antivirus false positives, and no rebuild step.
+
+### Requirements
 
 - Windows 10/11 (single or multi-monitor setup)
 - Python 3.12+ (tested on Python 3.14)
 
-## First-time setup
+### First-time setup
 
 From the repository root in PowerShell:
 
@@ -16,7 +38,7 @@ python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -e ".[dev]"
 ```
 
-## Running without the terminal (recommended)
+### Install Start Menu shortcut (no terminal needed)
 
 Install a **Windows Start Menu shortcut** (with the app's icon) so you can press the Windows key, type **Eye Rest App**, and launch silently with no terminal window:
 
