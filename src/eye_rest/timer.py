@@ -14,6 +14,11 @@ class TimerPhase(Enum):
     PAUSED = "paused"
 
 
+class BreakKind(Enum):
+    SHORT = "short"
+    LONG = "long"
+
+
 class TimerEvent(Enum):
     ENTERED_WARNING = "entered_warning"
     ENTERED_BREAK = "entered_break"
@@ -47,6 +52,8 @@ class EyeRestTimer:
         self.remaining_seconds: int = self.work_seconds
         self.pause_remaining_seconds: int | None = None
         self._resume_work_seconds: int = self.work_seconds
+        self._cycle_number: int = 1
+        self.current_break_kind: BreakKind = BreakKind.SHORT
 
     @property
     def config(self) -> AppConfig:
@@ -61,6 +68,30 @@ class EyeRestTimer:
         return self._config.break_seconds
 
     @property
+    def long_break_seconds(self) -> int:
+        return self._config.long_break_minutes * 60
+
+    @property
+    def cycle_number(self) -> int:
+        return self._cycle_number
+
+    @property
+    def next_break_kind(self) -> BreakKind:
+        if (
+            self._config.long_break_enabled
+            and self._cycle_number >= self._config.long_break_every
+        ):
+            return BreakKind.LONG
+        return BreakKind.SHORT
+
+    @property
+    def is_long_break(self) -> bool:
+        """Whether the active break (or upcoming break) is a long break."""
+        if self.phase == TimerPhase.BREAK:
+            return self.current_break_kind == BreakKind.LONG
+        return self.next_break_kind == BreakKind.LONG
+
+    @property
     def effective_warning_seconds(self) -> int:
         """Warning window capped below total work duration."""
         return min(self._config.warning_seconds, max(0, self.work_seconds - 1))
@@ -68,6 +99,11 @@ class EyeRestTimer:
     def apply_config(self, config: AppConfig) -> None:
         """Update timer durations without interrupting an active session."""
         self._config = config.normalized()
+        if not self._config.long_break_enabled:
+            self._cycle_number = 1
+        elif self._cycle_number > self._config.long_break_every:
+            self._cycle_number = self._config.long_break_every
+
         if self.phase in (TimerPhase.WORK, TimerPhase.WARNING):
             if self.remaining_seconds > self.work_seconds:
                 self.remaining_seconds = self.work_seconds
@@ -86,8 +122,13 @@ class EyeRestTimer:
             ):
                 self.phase = TimerPhase.WORK
         elif self.phase == TimerPhase.BREAK:
-            if self.remaining_seconds > self.break_seconds:
-                self.remaining_seconds = self.break_seconds
+            max_break = (
+                self.long_break_seconds
+                if self.current_break_kind == BreakKind.LONG
+                else self.break_seconds
+            )
+            if self.remaining_seconds > max_break:
+                self.remaining_seconds = max_break
         elif self.phase == TimerPhase.PAUSED:
             if self._resume_work_seconds > self.work_seconds:
                 self._resume_work_seconds = self.work_seconds
@@ -102,6 +143,28 @@ class EyeRestTimer:
             events.extend(self._tick_one_second())
         return events
 
+    def _enter_break(self) -> list[TimerEvent]:
+        self.current_break_kind = self.next_break_kind
+        self.phase = TimerPhase.BREAK
+        self.remaining_seconds = (
+            self.long_break_seconds
+            if self.current_break_kind == BreakKind.LONG
+            else self.break_seconds
+        )
+        return [TimerEvent.ENTERED_BREAK]
+
+    def _finish_break(self, event: TimerEvent) -> list[TimerEvent]:
+        if self._config.long_break_enabled:
+            if self.current_break_kind == BreakKind.LONG:
+                self._cycle_number = 1
+            else:
+                self._cycle_number += 1
+        else:
+            self._cycle_number = 1
+        self.phase = TimerPhase.WORK
+        self.remaining_seconds = self.work_seconds
+        return [event]
+
     def _tick_one_second(self) -> list[TimerEvent]:
         if self.phase == TimerPhase.PAUSED:
             if self.pause_remaining_seconds is None:
@@ -114,9 +177,7 @@ class EyeRestTimer:
         if self.phase == TimerPhase.WORK:
             self.remaining_seconds -= 1
             if self.remaining_seconds <= 0:
-                self.phase = TimerPhase.BREAK
-                self.remaining_seconds = self.break_seconds
-                return [TimerEvent.ENTERED_BREAK]
+                return self._enter_break()
             if (
                 self.effective_warning_seconds > 0
                 and self.remaining_seconds <= self.effective_warning_seconds
@@ -128,17 +189,13 @@ class EyeRestTimer:
         if self.phase == TimerPhase.WARNING:
             self.remaining_seconds -= 1
             if self.remaining_seconds <= 0:
-                self.phase = TimerPhase.BREAK
-                self.remaining_seconds = self.break_seconds
-                return [TimerEvent.ENTERED_BREAK]
+                return self._enter_break()
             return []
 
         if self.phase == TimerPhase.BREAK:
             self.remaining_seconds -= 1
             if self.remaining_seconds <= 0:
-                self.phase = TimerPhase.WORK
-                self.remaining_seconds = self.work_seconds
-                return [TimerEvent.BREAK_COMPLETED]
+                return self._finish_break(TimerEvent.BREAK_COMPLETED)
             return []
 
         return []
@@ -184,19 +241,15 @@ class EyeRestTimer:
         return [TimerEvent.RESUMED]
 
     def take_break_now(self) -> list[TimerEvent]:
-        """Immediately start a break from any state."""
+        """Immediately start the upcoming break from any state."""
         self.pause_remaining_seconds = None
-        self.phase = TimerPhase.BREAK
-        self.remaining_seconds = self.break_seconds
-        return [TimerEvent.ENTERED_BREAK]
+        return self._enter_break()
 
     def skip_break(self) -> list[TimerEvent]:
         """Exit an active break early and begin a fresh work interval."""
         if self.phase != TimerPhase.BREAK:
             return []
-        self.phase = TimerPhase.WORK
-        self.remaining_seconds = self.work_seconds
-        return [TimerEvent.BREAK_SKIPPED]
+        return self._finish_break(TimerEvent.BREAK_SKIPPED)
 
     def status_text(self) -> str:
         """Human-readable status string for tray tooltip and menu header."""
@@ -205,7 +258,11 @@ class EyeRestTimer:
                 return "Paused (until resumed)"
             return f"Paused ({format_duration(self.pause_remaining_seconds)} left)"
         if self.phase == TimerPhase.BREAK:
-            return f"Break: {format_duration(self.remaining_seconds)}"
+            prefix = "Long break" if self.current_break_kind == BreakKind.LONG else "Break"
+            return f"{prefix}: {format_duration(self.remaining_seconds)}"
         if self.phase == TimerPhase.WARNING:
-            return f"Break in {self.remaining_seconds}s"
+            prefix = "Long break" if self.next_break_kind == BreakKind.LONG else "Break"
+            return f"{prefix} in {self.remaining_seconds}s"
+        if self.next_break_kind == BreakKind.LONG:
+            return f"Long break in {format_duration(self.remaining_seconds)}"
         return f"Next break in {format_duration(self.remaining_seconds)}"

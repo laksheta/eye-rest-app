@@ -17,6 +17,10 @@ MIN_BREAK_SECONDS = 5
 MAX_BREAK_SECONDS = 600
 MIN_WARNING_SECONDS = 0
 MAX_WARNING_SECONDS = 120
+MIN_LONG_BREAK_EVERY = 2
+MAX_LONG_BREAK_EVERY = 24
+MIN_LONG_BREAK_MINUTES = 1
+MAX_LONG_BREAK_MINUTES = 60
 
 
 def _clamp_int(value: Any, default: int, minimum: int, maximum: int) -> int:
@@ -37,11 +41,14 @@ def _coerce_bool(value: Any, default: bool) -> bool:
 
 @dataclass
 class AppConfig:
-    """User-configurable settings with evidence-based 20-20-20 defaults."""
+    """User-configurable settings with evidence-based 20-20-20 + long-break defaults."""
 
     work_minutes: int = 20
     break_seconds: int = 20
     warning_seconds: int = 10
+    long_break_enabled: bool = True
+    long_break_every: int = 3
+    long_break_minutes: int = 5
     sound_enabled: bool = True
     start_with_windows: bool = False
 
@@ -56,10 +63,19 @@ class AppConfig:
         warning_seconds = _clamp_int(
             self.warning_seconds, 10, MIN_WARNING_SECONDS, MAX_WARNING_SECONDS
         )
+        long_break_every = _clamp_int(
+            self.long_break_every, 3, MIN_LONG_BREAK_EVERY, MAX_LONG_BREAK_EVERY
+        )
+        long_break_minutes = _clamp_int(
+            self.long_break_minutes, 5, MIN_LONG_BREAK_MINUTES, MAX_LONG_BREAK_MINUTES
+        )
         return AppConfig(
             work_minutes=work_minutes,
             break_seconds=break_seconds,
             warning_seconds=warning_seconds,
+            long_break_enabled=_coerce_bool(self.long_break_enabled, True),
+            long_break_every=long_break_every,
+            long_break_minutes=long_break_minutes,
             sound_enabled=_coerce_bool(self.sound_enabled, True),
             start_with_windows=_coerce_bool(self.start_with_windows, False),
         )
@@ -85,6 +101,22 @@ class AppConfig:
                 defaults.warning_seconds,
                 MIN_WARNING_SECONDS,
                 MAX_WARNING_SECONDS,
+            ),
+            long_break_enabled=_coerce_bool(
+                data.get("long_break_enabled", defaults.long_break_enabled),
+                defaults.long_break_enabled,
+            ),
+            long_break_every=_clamp_int(
+                data.get("long_break_every", defaults.long_break_every),
+                defaults.long_break_every,
+                MIN_LONG_BREAK_EVERY,
+                MAX_LONG_BREAK_EVERY,
+            ),
+            long_break_minutes=_clamp_int(
+                data.get("long_break_minutes", defaults.long_break_minutes),
+                defaults.long_break_minutes,
+                MIN_LONG_BREAK_MINUTES,
+                MAX_LONG_BREAK_MINUTES,
             ),
             sound_enabled=_coerce_bool(
                 data.get("sound_enabled", defaults.sound_enabled),
