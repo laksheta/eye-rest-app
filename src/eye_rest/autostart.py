@@ -16,7 +16,13 @@ def default_launcher_path() -> Path:
 
 
 def build_launch_command(launcher_path: Path | None = None) -> str:
-    """Build a silent pythonw.exe launch command string for Windows Run key."""
+    """Build a silent launch command string for the Windows Run registry key.
+
+    Supports both frozen PyInstaller executables (EyeRestApp.exe) and
+    source/venv launches via pythonw.exe + launch.pyw.
+    """
+    if getattr(sys, "frozen", False) and launcher_path is None:
+        return f'"{Path(sys.executable)}"'
     python_exe = Path(sys.executable)
     pythonw_exe = python_exe.with_name("pythonw.exe")
     runner = pythonw_exe if pythonw_exe.exists() else python_exe

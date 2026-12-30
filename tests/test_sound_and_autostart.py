@@ -27,3 +27,11 @@ def test_build_launch_command_quotes_paths(tmp_path: Path) -> None:
     assert str(launcher) in cmd
     assert cmd.startswith('"')
     assert cmd.endswith('"')
+
+
+def test_build_launch_command_frozen_exe(monkeypatch) -> None:
+    import sys
+
+    monkeypatch.setattr(sys, "frozen", True, raising=False)
+    monkeypatch.setattr(sys, "executable", r"C:\Apps\EyeRestApp.exe")
+    assert build_launch_command() == r'"C:\Apps\EyeRestApp.exe"'
