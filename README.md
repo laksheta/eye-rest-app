@@ -2,14 +2,14 @@
 
 An ultra-minimal Windows background app that interrupts screen work across all connected monitors to rest your eyes and help reduce digital eye strain using a two-tier evidence-based schedule: **20-20-20 microbreaks** (20 min work → 20 sec break) paired with periodic **long breaks** (default 5 min every 3 cycles / hourly, configurable to 15 min every 2 hours).
 
-![Rendered capture of Eye Rest App's primary monitor break overlay, pre-break warning pill, and Settings window](visuals/overview.png)
+![Rendered capture of Eye Rest App's short and long break overlays, pre-break warning pill, and Settings window](visuals/overview.png)
 
 ## Status
 
-Working Windows prototype implemented (Python 3.14 + PySide6) with two-tier short and long break cycles. Build install, all 21 automated unit tests, and offscreen PySide6 widget checks pass; manual multi-monitor desktop checks are ready to run (see [tests/README.md](tests/README.md)).
+**v0.1.0 released** — Windows multi-monitor prototype verified (Python 3.14 + PySide6). Editable install, standalone `EyeRestApp.exe` PyInstaller build, all 22 automated unit tests, and dual-monitor desktop overlay checks pass (see [tests/README.md](tests/README.md)).
 
-- **Run silently:** `.\.venv\Scripts\pythonw.exe launch.pyw` (see [Setup & usage](docs/usage.md)).
-- **Next step:** Complete the manual Windows multi-monitor checks in [tests/README.md](tests/README.md).
+- **Option 1 — Standalone `.exe` (no Python required):** Download `EyeRestApp.exe` from [Releases (`v0.1.0`)](https://github.com/laksheta/eye-rest-app/releases/tag/v0.1.0) or build it locally with `.\scripts\build_exe.ps1`.
+- **Option 2 — Python `.venv` + Start Menu shortcut (instant launch, auto-updates from source):** Run `.\scripts\install_shortcut.ps1` after setup (see [Setup & usage](docs/usage.md)).
 
 ## Research & references
 
