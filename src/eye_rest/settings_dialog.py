@@ -17,9 +17,13 @@ from PySide6.QtWidgets import (
 
 from eye_rest.config import (
     MAX_BREAK_SECONDS,
+    MAX_LONG_BREAK_EVERY,
+    MAX_LONG_BREAK_MINUTES,
     MAX_WARNING_SECONDS,
     MAX_WORK_MINUTES,
     MIN_BREAK_SECONDS,
+    MIN_LONG_BREAK_EVERY,
+    MIN_LONG_BREAK_MINUTES,
     MIN_WARNING_SECONDS,
     MIN_WORK_MINUTES,
     AppConfig,
@@ -58,6 +62,11 @@ class SettingsDialog(QDialog):
             }
             QSpinBox:focus {
                 border-color: #4FD1C5;
+            }
+            QSpinBox:disabled {
+                color: #64748B;
+                background-color: #161B24;
+                border-color: #1E293B;
             }
             QCheckBox {
                 color: #CBD5E1;
@@ -119,6 +128,31 @@ class SettingsDialog(QDialog):
 
         root.addLayout(form)
 
+        self._long_break_check = QCheckBox("Enable long breaks", self)
+        self._long_break_check.setChecked(config.long_break_enabled)
+        root.addWidget(self._long_break_check)
+
+        long_form = QFormLayout()
+        long_form.setSpacing(10)
+        long_form.setLabelAlignment(Qt.AlignmentFlag.AlignLeft)
+
+        self._long_every_spin = QSpinBox(self)
+        self._long_every_spin.setRange(MIN_LONG_BREAK_EVERY, MAX_LONG_BREAK_EVERY)
+        self._long_every_spin.setSuffix(" cycles")
+        self._long_every_spin.setValue(config.long_break_every)
+        long_form.addRow("Long break every", self._long_every_spin)
+
+        self._long_minutes_spin = QSpinBox(self)
+        self._long_minutes_spin.setRange(MIN_LONG_BREAK_MINUTES, MAX_LONG_BREAK_MINUTES)
+        self._long_minutes_spin.setSuffix(" min")
+        self._long_minutes_spin.setValue(config.long_break_minutes)
+        long_form.addRow("Long break duration", self._long_minutes_spin)
+
+        root.addLayout(long_form)
+
+        self._long_break_check.toggled.connect(self._sync_long_break_fields)
+        self._sync_long_break_fields(config.long_break_enabled)
+
         self._sound_check = QCheckBox("Play soft chime when break ends", self)
         self._sound_check.setChecked(config.sound_enabled)
         root.addWidget(self._sound_check)
@@ -144,11 +178,18 @@ class SettingsDialog(QDialog):
         root.addSpacing(4)
         root.addLayout(buttons)
 
+    def _sync_long_break_fields(self, enabled: bool) -> None:
+        self._long_every_spin.setEnabled(enabled)
+        self._long_minutes_spin.setEnabled(enabled)
+
     def build_config(self) -> AppConfig:
         return AppConfig(
             work_minutes=self._work_spin.value(),
             break_seconds=self._break_spin.value(),
             warning_seconds=self._warning_spin.value(),
+            long_break_enabled=self._long_break_check.isChecked(),
+            long_break_every=self._long_every_spin.value(),
+            long_break_minutes=self._long_minutes_spin.value(),
             sound_enabled=self._sound_check.isChecked(),
             start_with_windows=self._startup_check.isChecked(),
         ).normalized()

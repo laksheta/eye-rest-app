@@ -88,8 +88,10 @@ class WarningPill(QWidget):
         self._fade_anim.setDuration(220)
         self._fade_anim.setEasingCurve(QEasingCurve.Type.OutCubic)
 
-    def show_warning(self, remaining_seconds: int) -> None:
-        self.update_countdown(remaining_seconds)
+    def show_warning(
+        self, remaining_seconds: int, *, is_long_break: bool = False
+    ) -> None:
+        self.update_countdown(remaining_seconds, is_long_break=is_long_break)
         self.adjustSize()
         self._position_on_primary_screen()
         if not self.isVisible():
@@ -100,8 +102,13 @@ class WarningPill(QWidget):
             self._fade_anim.setEndValue(1.0)
             self._fade_anim.start()
 
-    def update_countdown(self, remaining_seconds: int) -> None:
-        self._label.setText(f"Break in {max(1, remaining_seconds)}s")
+    def update_countdown(
+        self, remaining_seconds: int, *, is_long_break: bool = False
+    ) -> None:
+        prefix = "Long break" if is_long_break else "Break"
+        self._label.setText(f"{prefix} in {max(1, remaining_seconds)}s")
+        self.adjustSize()
+        self._position_on_primary_screen()
 
     def hide_warning(self) -> None:
         self._fade_anim.stop()

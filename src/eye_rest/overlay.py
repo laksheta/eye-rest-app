@@ -14,10 +14,17 @@ class MonitorOverlay(QWidget):
 
     skip_requested = Signal()
 
-    def __init__(self, screen: QScreen, *, is_primary: bool) -> None:
+    def __init__(
+        self,
+        screen: QScreen,
+        *,
+        is_primary: bool,
+        is_long_break: bool = False,
+    ) -> None:
         super().__init__(None)
         self._screen = screen
         self._is_primary = is_primary
+        self._is_long_break = is_long_break
 
         self.setWindowFlags(
             Qt.WindowType.FramelessWindowHint
@@ -50,7 +57,12 @@ class MonitorOverlay(QWidget):
             )
             layout.addWidget(self._countdown_label)
 
-            cue = QLabel("Look ~6m away · Relax your eyes", self)
+            cue_text = (
+                "Long break · Stand up, stretch & rest your eyes"
+                if is_long_break
+                else "Look ~6m away · Blink & relax your eyes"
+            )
+            cue = QLabel(cue_text, self)
             cue.setAlignment(Qt.AlignmentFlag.AlignCenter)
             cue.setStyleSheet(
                 """
@@ -157,7 +169,9 @@ class MultiMonitorOverlayManager(QObject):
     def is_active(self) -> bool:
         return bool(self._overlays)
 
-    def show_break(self, remaining_seconds: int) -> None:
+    def show_break(
+        self, remaining_seconds: int, *, is_long_break: bool = False
+    ) -> None:
         self.hide_break(immediate=True)
         primary = QGuiApplication.primaryScreen()
         screens = QGuiApplication.screens()
@@ -166,7 +180,9 @@ class MultiMonitorOverlayManager(QObject):
 
         for screen in screens:
             is_primary = screen == primary or (primary is None and not self._overlays)
-            overlay = MonitorOverlay(screen, is_primary=is_primary)
+            overlay = MonitorOverlay(
+                screen, is_primary=is_primary, is_long_break=is_long_break
+            )
             overlay.update_countdown(remaining_seconds)
             overlay.skip_requested.connect(self.skip_requested.emit)
             overlay.fade_in()

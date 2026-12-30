@@ -125,10 +125,16 @@ class EyeRestApp(QObject):
     def _handle_events(self, events: list[TimerEvent]) -> None:
         for event in events:
             if event == TimerEvent.ENTERED_WARNING:
-                self._pill.show_warning(self._timer.remaining_seconds)
+                self._pill.show_warning(
+                    self._timer.remaining_seconds,
+                    is_long_break=self._timer.is_long_break,
+                )
             elif event == TimerEvent.ENTERED_BREAK:
                 self._pill.hide_warning()
-                self._overlays.show_break(self._timer.remaining_seconds)
+                self._overlays.show_break(
+                    self._timer.remaining_seconds,
+                    is_long_break=self._timer.is_long_break,
+                )
             elif event == TimerEvent.BREAK_COMPLETED:
                 self._overlays.hide_break()
                 play_end_chime(self._config.sound_enabled)
@@ -142,9 +148,15 @@ class EyeRestApp(QObject):
         self._tray.update_status(self._timer.phase, self._timer.status_text())
         if self._timer.phase == TimerPhase.WARNING:
             if self._pill.isVisible():
-                self._pill.update_countdown(self._timer.remaining_seconds)
+                self._pill.update_countdown(
+                    self._timer.remaining_seconds,
+                    is_long_break=self._timer.is_long_break,
+                )
             else:
-                self._pill.show_warning(self._timer.remaining_seconds)
+                self._pill.show_warning(
+                    self._timer.remaining_seconds,
+                    is_long_break=self._timer.is_long_break,
+                )
         else:
             self._pill.hide_warning()
 
