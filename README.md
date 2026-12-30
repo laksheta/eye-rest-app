@@ -16,3 +16,8 @@ Planning. Repository scaffolding and project brief are in place; initial impleme
 
 - [Project brief](docs/brief.md)
 - [Validation plan and results](tests/README.md)
+
+---
+
+**Created by** kl · [krishnalaksheta@gmail.com](mailto:krishnalaksheta@gmail.com)  
+**Generated with** AI: Antigravity (Google)
