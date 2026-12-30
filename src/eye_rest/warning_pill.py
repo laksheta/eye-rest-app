@@ -1,9 +1,9 @@
-"""Minimal floating pre-break warning pill on the primary monitor."""
+"""Minimal floating pre-break warning pill on the active monitor."""
 
 from __future__ import annotations
 
 from PySide6.QtCore import QEasingCurve, QPropertyAnimation, Qt, Signal
-from PySide6.QtGui import QGuiApplication
+from PySide6.QtGui import QCursor, QGuiApplication
 from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QPushButton, QWidget
 
 
@@ -93,7 +93,7 @@ class WarningPill(QWidget):
     ) -> None:
         self.update_countdown(remaining_seconds, is_long_break=is_long_break)
         self.adjustSize()
-        self._position_on_primary_screen()
+        self._position_on_active_screen()
         if not self.isVisible():
             self.setWindowOpacity(0.0)
             self.show()
@@ -108,15 +108,17 @@ class WarningPill(QWidget):
         prefix = "Long break" if is_long_break else "Break"
         self._label.setText(f"{prefix} in {max(1, remaining_seconds)}s")
         self.adjustSize()
-        self._position_on_primary_screen()
+        self._position_on_active_screen()
 
     def hide_warning(self) -> None:
         self._fade_anim.stop()
         if self.isVisible():
             self.hide()
 
-    def _position_on_primary_screen(self) -> None:
-        screen = QGuiApplication.primaryScreen()
+    def _position_on_active_screen(self) -> None:
+        screen = QGuiApplication.screenAt(QCursor.pos())
+        if screen is None:
+            screen = QGuiApplication.primaryScreen()
         if screen is None:
             return
         avail = screen.availableGeometry()
