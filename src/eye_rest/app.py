@@ -60,6 +60,7 @@ class EyeRestApp(QObject):
         self._pill.pause_requested.connect(lambda: self._on_pause(None))
 
         self._overlays.skip_requested.connect(self._on_skip_break)
+        self._overlays.dismiss_requested.connect(self._on_dismiss_break)
 
         self._tick_timer = QTimer(self)
         self._tick_timer.setInterval(1000)
@@ -100,6 +101,11 @@ class EyeRestApp(QObject):
         self._handle_events(events)
         self._sync_ui()
 
+    def _on_dismiss_break(self) -> None:
+        events = self._timer.dismiss_break()
+        self._handle_events(events)
+        self._sync_ui()
+
     def _on_open_settings(self) -> None:
         if self._settings_dialog is not None:
             self._settings_dialog.raise_()
@@ -136,9 +142,9 @@ class EyeRestApp(QObject):
                     is_long_break=self._timer.is_long_break,
                 )
             elif event == TimerEvent.BREAK_COMPLETED:
-                self._overlays.hide_break()
                 play_end_chime(self._config.sound_enabled)
-            elif event == TimerEvent.BREAK_SKIPPED:
+                self._overlays.show_break_complete()
+            elif event in (TimerEvent.BREAK_DISMISSED, TimerEvent.BREAK_SKIPPED):
                 self._overlays.hide_break()
             elif event in (TimerEvent.PAUSED, TimerEvent.SNOOZED):
                 self._pill.hide_warning()

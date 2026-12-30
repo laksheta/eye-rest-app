@@ -9,10 +9,49 @@ from PySide6.QtWidgets import QLabel, QPushButton, QVBoxLayout, QWidget
 from eye_rest.timer import format_duration
 
 
+_SKIP_BUTTON_STYLE = """
+QPushButton {
+    background-color: rgba(255, 255, 255, 10);
+    color: rgba(203, 213, 225, 165);
+    border: 1px solid rgba(148, 163, 184, 38);
+    border-radius: 14px;
+    padding: 6px 18px;
+    font-family: "Segoe UI", sans-serif;
+    font-size: 12px;
+}
+QPushButton:hover {
+    background-color: rgba(255, 255, 255, 22);
+    color: #F8FAFC;
+    border-color: rgba(148, 163, 184, 90);
+}
+"""
+
+_CONTINUE_BUTTON_STYLE = """
+QPushButton {
+    background-color: #2A9D8F;
+    color: #0B1215;
+    border: 1px solid #2A9D8F;
+    border-radius: 16px;
+    padding: 10px 28px;
+    font-family: "Segoe UI", sans-serif;
+    font-size: 14px;
+    font-weight: 600;
+}
+QPushButton:hover {
+    background-color: #36B5A5;
+    border-color: #36B5A5;
+}
+QPushButton:pressed {
+    background-color: #21867A;
+}
+"""
+
+
 class MonitorOverlay(QWidget):
     """Single-monitor dark overlay window."""
 
     skip_requested = Signal()
+    dismiss_requested = Signal()
 
     def __init__(
         self,
@@ -25,6 +64,7 @@ class MonitorOverlay(QWidget):
         self._screen = screen
         self._is_primary = is_primary
         self._is_long_break = is_long_break
+        self._is_complete = False
 
         self.setWindowFlags(
             Qt.WindowType.FramelessWindowHint
@@ -36,6 +76,8 @@ class MonitorOverlay(QWidget):
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
 
         self._countdown_label: QLabel | None = None
+        self._cue_label: QLabel | None = None
+        self._action_btn: QPushButton | None = None
 
         if is_primary:
             layout = QVBoxLayout(self)
@@ -62,9 +104,9 @@ class MonitorOverlay(QWidget):
                 if is_long_break
                 else "Look ~6m away · Blink & relax your eyes"
             )
-            cue = QLabel(cue_text, self)
-            cue.setAlignment(Qt.AlignmentFlag.AlignCenter)
-            cue.setStyleSheet(
+            self._cue_label = QLabel(cue_text, self)
+            self._cue_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            self._cue_label.setStyleSheet(
                 """
                 color: #94A3B8;
                 font-family: "Segoe UI", sans-serif;
@@ -73,36 +115,25 @@ class MonitorOverlay(QWidget):
                 letter-spacing: 0.4px;
                 """
             )
-            layout.addWidget(cue)
+            layout.addWidget(self._cue_label)
 
             layout.addStretch(2)
 
-            skip_btn = QPushButton("Skip  (Esc)", self)
-            skip_btn.setCursor(Qt.CursorShape.PointingHandCursor)
-            skip_btn.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-            skip_btn.setStyleSheet(
-                """
-                QPushButton {
-                    background-color: rgba(255, 255, 255, 10);
-                    color: rgba(203, 213, 225, 165);
-                    border: 1px solid rgba(148, 163, 184, 38);
-                    border-radius: 14px;
-                    padding: 6px 18px;
-                    font-family: "Segoe UI", sans-serif;
-                    font-size: 12px;
-                }
-                QPushButton:hover {
-                    background-color: rgba(255, 255, 255, 22);
-                    color: #F8FAFC;
-                    border-color: rgba(148, 163, 184, 90);
-                }
-                """
-            )
-            skip_btn.clicked.connect(self.skip_requested.emit)
-            layout.addWidget(skip_btn, alignment=Qt.AlignmentFlag.AlignCenter)
+            self._action_btn = QPushButton("Skip  (Esc)", self)
+            self._action_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+            self._action_btn.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+            self._action_btn.setStyleSheet(_SKIP_BUTTON_STYLE)
+            self._action_btn.clicked.connect(self._on_action_clicked)
+            layout.addWidget(self._action_btn, alignment=Qt.AlignmentFlag.AlignCenter)
 
         self._fade_anim = QPropertyAnimation(self, b"windowOpacity", self)
         self._fade_anim.setEasingCurve(QEasingCurve.Type.OutCubic)
+
+    def _on_action_clicked(self) -> None:
+        if self._is_complete:
+            self.dismiss_requested.emit()
+        else:
+            self.skip_requested.emit()
 
     def paintEvent(self, _event) -> None:  # noqa: N802 (Qt override)
         painter = QPainter(self)
@@ -110,7 +141,17 @@ class MonitorOverlay(QWidget):
         painter.end()
 
     def keyPressEvent(self, event: QKeyEvent) -> None:  # noqa: N802 (Qt override)
-        if event.key() == Qt.Key.Key_Escape:
+        if self._is_complete:
+            if event.key() in (
+                Qt.Key.Key_Escape,
+                Qt.Key.Key_Return,
+                Qt.Key.Key_Enter,
+                Qt.Key.Key_Space,
+            ):
+                self.dismiss_requested.emit()
+                event.accept()
+                return
+        elif event.key() == Qt.Key.Key_Escape:
             self.skip_requested.emit()
             event.accept()
             return
@@ -119,6 +160,35 @@ class MonitorOverlay(QWidget):
     def update_countdown(self, remaining_seconds: int) -> None:
         if self._countdown_label is not None:
             self._countdown_label.setText(format_duration(remaining_seconds))
+
+    def show_complete(self) -> None:
+        """Keep the overlay visible and prompt the user to click Continue."""
+        self._is_complete = True
+        if self._countdown_label is not None:
+            self._countdown_label.setText("00:00")
+        if self._cue_label is not None:
+            done_text = (
+                "Long break complete · Click Continue to resume"
+                if self._is_long_break
+                else "Break complete · Click Continue to resume"
+            )
+            self._cue_label.setText(done_text)
+            self._cue_label.setStyleSheet(
+                """
+                color: #CBD5E1;
+                font-family: "Segoe UI", sans-serif;
+                font-size: 18px;
+                font-weight: 400;
+                letter-spacing: 0.4px;
+                """
+            )
+        if self._action_btn is not None:
+            self._action_btn.setText("Continue")
+            self._action_btn.setStyleSheet(_CONTINUE_BUTTON_STYLE)
+        if self._is_primary:
+            self.raise_()
+            self.activateWindow()
+            self.setFocus()
 
     def fade_in(self, target_opacity: float = 0.96, duration_ms: int = 350) -> None:
         self.setGeometry(self._screen.geometry())
@@ -160,6 +230,7 @@ class MultiMonitorOverlayManager(QObject):
     """Creates, updates, and dismisses overlays across all connected displays."""
 
     skip_requested = Signal()
+    dismiss_requested = Signal()
 
     def __init__(self, parent: QObject | None = None) -> None:
         super().__init__(parent)
@@ -185,12 +256,17 @@ class MultiMonitorOverlayManager(QObject):
             )
             overlay.update_countdown(remaining_seconds)
             overlay.skip_requested.connect(self.skip_requested.emit)
+            overlay.dismiss_requested.connect(self.dismiss_requested.emit)
             overlay.fade_in()
             self._overlays.append(overlay)
 
     def update_countdown(self, remaining_seconds: int) -> None:
         for overlay in self._overlays:
             overlay.update_countdown(remaining_seconds)
+
+    def show_break_complete(self) -> None:
+        for overlay in self._overlays:
+            overlay.show_complete()
 
     def hide_break(self, *, immediate: bool = False) -> None:
         overlays = self._overlays

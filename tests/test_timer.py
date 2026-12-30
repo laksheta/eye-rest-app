@@ -36,14 +36,24 @@ def test_default_20_20_20_cycle_work_warning_break_work() -> None:
     assert timer.phase == TimerPhase.BREAK
     assert timer.remaining_seconds == 1
 
-    # Final break tick -> completes break and restarts full work cycle
+    # Final break tick -> emits BREAK_COMPLETED and waits in BREAK_DONE until clicked
     assert timer.tick(1) == [TimerEvent.BREAK_COMPLETED]
+    assert timer.phase == TimerPhase.BREAK_DONE
+    assert timer.remaining_seconds == 0
+    assert timer.status_text() == "Break complete (click to continue)"
+
+    # Stays in BREAK_DONE indefinitely until the user clicks Continue
+    assert timer.tick(600) == []
+    assert timer.phase == TimerPhase.BREAK_DONE
+
+    # Clicking Continue dismisses the break and restarts full work cycle
+    assert timer.dismiss_break() == [TimerEvent.BREAK_DISMISSED]
     assert timer.phase == TimerPhase.WORK
     assert timer.remaining_seconds == 20 * 60
 
 
 def test_continuous_timer_never_auto_pauses() -> None:
-    """Advancing through multiple full cycles without interaction never pauses."""
+    """Advancing through multiple full cycles without pausing never auto-pauses."""
     timer = EyeRestTimer(
         AppConfig(
             work_minutes=1,
@@ -52,10 +62,15 @@ def test_continuous_timer_never_auto_pauses() -> None:
             long_break_enabled=False,
         )
     )
-    events = timer.tick(3 * (60 + 5))
+    events: list[TimerEvent] = []
+    for _ in range(3):
+        events.extend(timer.tick(60 + 5))
+        assert timer.phase == TimerPhase.BREAK_DONE
+        events.extend(timer.dismiss_break())
     assert TimerEvent.PAUSED not in events
     assert events.count(TimerEvent.ENTERED_BREAK) == 3
     assert events.count(TimerEvent.BREAK_COMPLETED) == 3
+    assert events.count(TimerEvent.BREAK_DISMISSED) == 3
     assert timer.phase == TimerPhase.WORK
 
 
@@ -82,6 +97,8 @@ def test_two_tier_short_and_long_break_cycles() -> None:
     assert timer.remaining_seconds == 20
     assert timer.status_text() == "Break: 00:20"
     timer.tick(20)
+    assert timer.phase == TimerPhase.BREAK_DONE
+    assert timer.dismiss_break() == [TimerEvent.BREAK_DISMISSED]
 
     # Cycle 2 -> short break (20s)
     assert timer.cycle_number == 2
@@ -90,6 +107,8 @@ def test_two_tier_short_and_long_break_cycles() -> None:
     assert timer.current_break_kind == BreakKind.SHORT
     assert timer.remaining_seconds == 20
     timer.tick(20)
+    assert timer.phase == TimerPhase.BREAK_DONE
+    assert timer.dismiss_break() == [TimerEvent.BREAK_DISMISSED]
 
     # Cycle 3 -> long break (5m = 300s)
     assert timer.cycle_number == 3
@@ -109,8 +128,12 @@ def test_two_tier_short_and_long_break_cycles() -> None:
     assert timer.remaining_seconds == 300
     assert timer.status_text() == "Long break: 05:00"
 
-    # Completing long break resets to cycle 1 (short break next)
+    # Completing long break waits in BREAK_DONE until dismissed, then resets to cycle 1
     assert timer.tick(300) == [TimerEvent.BREAK_COMPLETED]
+    assert timer.phase == TimerPhase.BREAK_DONE
+    assert timer.is_long_break is True
+    assert timer.status_text() == "Long break complete (click to continue)"
+    assert timer.dismiss_break() == [TimerEvent.BREAK_DISMISSED]
     assert timer.phase == TimerPhase.WORK
     assert timer.cycle_number == 1
     assert timer.next_break_kind == BreakKind.SHORT
@@ -250,6 +273,22 @@ def test_take_break_now_and_skip_break() -> None:
     assert TimerEvent.BREAK_COMPLETED not in events
     assert timer.phase == TimerPhase.WORK
     assert timer.remaining_seconds == 20 * 60
+
+
+def test_dismiss_break_noop_outside_break_done_and_pause_from_break_done() -> None:
+    timer = EyeRestTimer(AppConfig(work_minutes=1, break_seconds=5, warning_seconds=0))
+    assert timer.dismiss_break() == []
+
+    timer.take_break_now()
+    assert timer.dismiss_break() == []
+
+    timer.tick(5)
+    assert timer.phase == TimerPhase.BREAK_DONE
+    # Pausing out of BREAK_DONE resumes with a fresh work interval
+    assert timer.pause(None) == [TimerEvent.PAUSED]
+    assert timer.resume() == [TimerEvent.RESUMED]
+    assert timer.phase == TimerPhase.WORK
+    assert timer.remaining_seconds == 60
 
 
 def test_warning_disabled_when_zero() -> None:
