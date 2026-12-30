@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "eye-rest-app"
-version = "0.1.0"
+version = "0.2.0"
 description = "Ultra-minimal Windows multi-monitor eye-rest app based on the 20-20-20 rule."
 readme = "README.md"
 requires-python = ">=3.12"
