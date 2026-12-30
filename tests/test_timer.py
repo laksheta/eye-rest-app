@@ -1,7 +1,7 @@
 """Unit tests for the continuous 20-20-20 timer state machine."""
 
 from eye_rest.config import AppConfig
-from eye_rest.timer import EyeRestTimer, TimerEvent, TimerPhase, format_duration
+from eye_rest.timer import BreakKind, EyeRestTimer, TimerEvent, TimerPhase, format_duration
 
 
 def test_default_20_20_20_cycle_work_warning_break_work() -> None:
@@ -44,12 +44,136 @@ def test_default_20_20_20_cycle_work_warning_break_work() -> None:
 
 def test_continuous_timer_never_auto_pauses() -> None:
     """Advancing through multiple full cycles without interaction never pauses."""
-    timer = EyeRestTimer(AppConfig(work_minutes=1, break_seconds=5, warning_seconds=5))
+    timer = EyeRestTimer(
+        AppConfig(
+            work_minutes=1,
+            break_seconds=5,
+            warning_seconds=5,
+            long_break_enabled=False,
+        )
+    )
     events = timer.tick(3 * (60 + 5))
     assert TimerEvent.PAUSED not in events
     assert events.count(TimerEvent.ENTERED_BREAK) == 3
     assert events.count(TimerEvent.BREAK_COMPLETED) == 3
     assert timer.phase == TimerPhase.WORK
+
+
+def test_two_tier_short_and_long_break_cycles() -> None:
+    """Every 3rd cycle triggers a long break, then resets back to short breaks."""
+    timer = EyeRestTimer(
+        AppConfig(
+            work_minutes=1,
+            break_seconds=20,
+            warning_seconds=10,
+            long_break_enabled=True,
+            long_break_every=3,
+            long_break_minutes=5,
+        )
+    )
+
+    # Cycle 1 -> short break (20s)
+    assert timer.cycle_number == 1
+    assert timer.next_break_kind == BreakKind.SHORT
+    assert timer.status_text() == "Next break in 01:00"
+    timer.tick(60)
+    assert timer.phase == TimerPhase.BREAK
+    assert timer.current_break_kind == BreakKind.SHORT
+    assert timer.remaining_seconds == 20
+    assert timer.status_text() == "Break: 00:20"
+    timer.tick(20)
+
+    # Cycle 2 -> short break (20s)
+    assert timer.cycle_number == 2
+    assert timer.next_break_kind == BreakKind.SHORT
+    timer.tick(60)
+    assert timer.current_break_kind == BreakKind.SHORT
+    assert timer.remaining_seconds == 20
+    timer.tick(20)
+
+    # Cycle 3 -> long break (5m = 300s)
+    assert timer.cycle_number == 3
+    assert timer.next_break_kind == BreakKind.LONG
+    assert timer.is_long_break is True
+    assert timer.status_text() == "Long break in 01:00"
+
+    # Warning before long break
+    timer.tick(50)
+    assert timer.phase == TimerPhase.WARNING
+    assert timer.status_text() == "Long break in 10s"
+
+    # Enter long break
+    timer.tick(10)
+    assert timer.phase == TimerPhase.BREAK
+    assert timer.current_break_kind == BreakKind.LONG
+    assert timer.remaining_seconds == 300
+    assert timer.status_text() == "Long break: 05:00"
+
+    # Completing long break resets to cycle 1 (short break next)
+    assert timer.tick(300) == [TimerEvent.BREAK_COMPLETED]
+    assert timer.phase == TimerPhase.WORK
+    assert timer.cycle_number == 1
+    assert timer.next_break_kind == BreakKind.SHORT
+    assert timer.is_long_break is False
+
+
+def test_skipping_breaks_advances_and_resets_long_break_cycle() -> None:
+    timer = EyeRestTimer(
+        AppConfig(
+            work_minutes=1,
+            break_seconds=20,
+            warning_seconds=0,
+            long_break_enabled=True,
+            long_break_every=2,
+            long_break_minutes=5,
+        )
+    )
+    # Cycle 1 short break skipped -> advances to cycle 2 (long break next)
+    timer.take_break_now()
+    assert timer.current_break_kind == BreakKind.SHORT
+    assert timer.skip_break() == [TimerEvent.BREAK_SKIPPED]
+    assert timer.cycle_number == 2
+    assert timer.next_break_kind == BreakKind.LONG
+
+    # Cycle 2 long break skipped -> resets to cycle 1
+    timer.take_break_now()
+    assert timer.current_break_kind == BreakKind.LONG
+    assert timer.remaining_seconds == 300
+    assert timer.skip_break() == [TimerEvent.BREAK_SKIPPED]
+    assert timer.cycle_number == 1
+    assert timer.next_break_kind == BreakKind.SHORT
+
+
+def test_apply_config_updates_long_break_bounds_safely() -> None:
+    timer = EyeRestTimer(
+        AppConfig(
+            work_minutes=1,
+            break_seconds=20,
+            warning_seconds=0,
+            long_break_enabled=True,
+            long_break_every=2,
+            long_break_minutes=10,
+        )
+    )
+    # Advance to cycle 2 and enter long break (600s)
+    timer.take_break_now()
+    timer.skip_break()
+    timer.take_break_now()
+    assert timer.current_break_kind == BreakKind.LONG
+    assert timer.remaining_seconds == 600
+
+    # Shortening long_break_minutes clamps active long break countdown
+    timer.apply_config(
+        AppConfig(
+            work_minutes=1,
+            break_seconds=20,
+            warning_seconds=0,
+            long_break_enabled=True,
+            long_break_every=2,
+            long_break_minutes=5,
+        )
+    )
+    assert timer.remaining_seconds == 300
 
 
 def test_snooze_5m_from_warning_returns_to_work() -> None:
