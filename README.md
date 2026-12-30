@@ -1,20 +1,30 @@
 # Eye Rest App
 
-An ultra-minimal Windows background app that interrupts screen work across all connected monitors to rest your eyes and help reduce digital eye strain and myopia progression using the 20-20-20 rule (20 min work, 20 sec break).
+An ultra-minimal Windows background app that interrupts screen work across all connected monitors to rest your eyes and help reduce digital eye strain using a two-tier evidence-based schedule: **20-20-20 microbreaks** (20 min work → 20 sec break) paired with periodic **long breaks** (default 5 min every 3 cycles / hourly, configurable to 15 min every 2 hours).
 
 ![Rendered capture of Eye Rest App's primary monitor break overlay, pre-break warning pill, and Settings window](visuals/overview.png)
 
 ## Status
 
-First working Windows prototype implemented (Python 3.14 + PySide6). Build install and all 17 automated unit tests pass; manual multi-monitor desktop checks are ready to run (see [tests/README.md](tests/README.md)).
+Working Windows prototype implemented (Python 3.14 + PySide6) with two-tier short and long break cycles. Build install, all 21 automated unit tests, and offscreen PySide6 widget checks pass; manual multi-monitor desktop checks are ready to run (see [tests/README.md](tests/README.md)).
 
 - **Run silently:** `.\.venv\Scripts\pythonw.exe launch.pyw` (see [Setup & usage](docs/usage.md)).
 - **Next step:** Complete the manual Windows multi-monitor checks in [tests/README.md](tests/README.md).
+
+## Research & references
+
+The default schedule follows optometry and occupational ergonomics guidelines (full summary and clinical notes in [docs/research.md](docs/research.md)):
+
+- [American Optometric Association (AOA) — Computer Vision Syndrome](https://www.aoa.org/healthy-eyes/eye-and-vision-conditions/computer-vision-syndrome) *(20-20-20 rule + 15-min rest every 2 hours)*
+- [American Academy of Ophthalmology (AAO) — Computers, Digital Devices & Eye Strain](https://www.aao.org/eye-health/tips-prevention/computer-usage) *(20-20-20 rule & blink-rate guidance)*
+- [OSHA — Computer Workstations eTool](https://www.osha.gov/etools/computer-workstations) & [NIOSH / CDC — Ergonomics](https://www.cdc.gov/niosh/ergonomics/) *(5-min hourly breaks without productivity loss)*
+- [Talens-Estarelles et al. (2023) — Testing the 20-20-20 rule (*Contact Lens & Anterior Eye*)](https://doi.org/10.1016/j.clae.2022.101744)
 
 ## Project files
 
 - [Project brief](docs/brief.md)
 - [Setup & usage](docs/usage.md)
+- [Research & clinical references](docs/research.md)
 - [Validation plan and results](tests/README.md)
 
 ---
