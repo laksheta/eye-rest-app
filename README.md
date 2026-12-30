@@ -16,3 +16,8 @@ First working Windows prototype implemented (Python 3.14 + PySide6). Build insta
 - [Project brief](docs/brief.md)
 - [Setup & usage](docs/usage.md)
 - [Validation plan and results](tests/README.md)
+
+---
+
+**Created by** kl · [krishnalaksheta@gmail.com](mailto:krishnalaksheta@gmail.com)  
+**Generated with** AI: Antigravity (Google)
