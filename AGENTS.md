@@ -9,8 +9,8 @@
 ## Project-specific notes
 
 - **Stack / target:** Windows (multi-monitor setup). Preferred starter stack: Python 3.14 + PySide6, packaged with a silent launcher (no visible terminal window).
-- **Run / build:** Pending initial implementation (see [docs/brief.md](docs/brief.md)).
-- **Test / verify:** Pending initial implementation (see [tests/README.md](tests/README.md)).
+- **Run / build:** `python -m venv .venv; .\.venv\Scripts\python.exe -m pip install -e ".[dev]"` then run silently with `.\.venv\Scripts\pythonw.exe launch.pyw` (see [docs/usage.md](docs/usage.md)).
+- **Test / verify:** `.\.venv\Scripts\pytest -v` (see [tests/README.md](tests/README.md)).
 - **Constraints / gotchas:**
   - Keep the UI ultra-minimal and distraction-free.
   - Default schedule is 20 min work -> 20 sec break (20-20-20 rule), with configurable work/break/warning durations, sound on/off, and "Start with Windows" persisted to a local config file.
