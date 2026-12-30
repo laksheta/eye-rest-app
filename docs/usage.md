@@ -16,15 +16,21 @@ python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -e ".[dev]"
 ```
 
-## Running silently (no terminal window)
+## Running without the terminal (recommended)
 
-Launch the background app with `pythonw.exe` (Windows' windowless Python runner):
+Install a **Windows Start Menu shortcut** (with the app's icon) so you can press the Windows key, type **Eye Rest App**, and launch silently with no terminal window:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\scripts\install_shortcut.ps1
+```
+
+Pass `-Desktop` to also create a Desktop shortcut. To launch automatically whenever you log in, right-click the tray icon → **Settings** → check **Start with Windows** (writes a per-user entry under `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`).
+
+### Manual launch from PowerShell
 
 ```powershell
 .\.venv\Scripts\pythonw.exe launch.pyw
 ```
-
-You can also create a Windows shortcut to `.\.venv\Scripts\pythonw.exe` with argument `launch.pyw`, or enable **Start with Windows** inside the app's **Settings** dialog (writes a per-user entry under `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`).
 
 ## Controls & behavior
 
