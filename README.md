@@ -6,7 +6,7 @@ An ultra-minimal Windows background app that interrupts screen work across all c
 
 ## Status
 
-**v0.2.0 released** — Windows multi-monitor app verified (Python 3.14 + PySide6). Editable install, standalone `EyeRestApp.exe` PyInstaller build, and all 23 automated unit tests pass; adds click-to-continue break exit and active-monitor warning pill targeting (see [tests/README.md](tests/README.md)).
+**v0.2.0 released** — Windows multi-monitor app verified (Python 3.14 + PySide6). Latest source adds XInput gamepad skip (with a 1s grace period) and any-key/click/gamepad exit after breaks complete; all 29 automated unit tests pass (see [tests/README.md](tests/README.md)). Standalone `EyeRestApp.exe` rebuild is pending for these new changes.
 
 - **Option 1 — Standalone `.exe` (no Python required):** Download `EyeRestApp.exe` from [Releases (`v0.2.0`)](https://github.com/laksheta/eye-rest-app/releases/tag/v0.2.0) or build it locally with `.\scripts\build_exe.ps1`.
 - **Option 2 — Python `.venv` + Start Menu shortcut (instant launch, auto-updates from source):** Run `.\scripts\install_shortcut.ps1` after setup (see [Setup & usage](docs/usage.md)).
