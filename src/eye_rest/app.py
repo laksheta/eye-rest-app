@@ -10,6 +10,7 @@ from PySide6.QtWidgets import QApplication, QDialog, QSystemTrayIcon
 
 from eye_rest.autostart import set_start_with_windows
 from eye_rest.config import AppConfig, load_config, save_config
+from eye_rest.gamepad import GamepadWatcher
 from eye_rest.icon import create_app_icon
 from eye_rest.overlay import MultiMonitorOverlayManager
 from eye_rest.settings_dialog import SettingsDialog
@@ -48,6 +49,7 @@ class EyeRestApp(QObject):
         self._tray = TrayController(self)
         self._pill = WarningPill()
         self._overlays = MultiMonitorOverlayManager(self)
+        self._gamepad = GamepadWatcher(self)
         self._settings_dialog: SettingsDialog | None = None
 
         self._tray.pause_requested.connect(self._on_pause)
@@ -61,6 +63,7 @@ class EyeRestApp(QObject):
 
         self._overlays.skip_requested.connect(self._on_skip_break)
         self._overlays.dismiss_requested.connect(self._on_dismiss_break)
+        self._gamepad.button_pressed.connect(self._overlays.handle_gamepad_buttons)
 
         self._tick_timer = QTimer(self)
         self._tick_timer.setInterval(1000)
@@ -141,12 +144,15 @@ class EyeRestApp(QObject):
                     self._timer.remaining_seconds,
                     is_long_break=self._timer.is_long_break,
                 )
+                self._gamepad.start()
             elif event == TimerEvent.BREAK_COMPLETED:
                 play_end_chime(self._config.sound_enabled)
                 self._overlays.show_break_complete()
             elif event in (TimerEvent.BREAK_DISMISSED, TimerEvent.BREAK_SKIPPED):
+                self._gamepad.stop()
                 self._overlays.hide_break()
             elif event in (TimerEvent.PAUSED, TimerEvent.SNOOZED):
+                self._gamepad.stop()
                 self._pill.hide_warning()
                 self._overlays.hide_break()
 
@@ -171,6 +177,7 @@ class EyeRestApp(QObject):
 
     def _on_quit(self) -> None:
         self._tick_timer.stop()
+        self._gamepad.stop()
         self._pill.hide_warning()
         self._overlays.hide_break(immediate=True)
         self._tray.hide()
