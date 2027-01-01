@@ -2,11 +2,29 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
+import time
+
 from PySide6.QtCore import QEasingCurve, QObject, QPropertyAnimation, Qt, Signal
-from PySide6.QtGui import QColor, QGuiApplication, QKeyEvent, QPainter, QScreen
+from PySide6.QtGui import QColor, QGuiApplication, QKeyEvent, QMouseEvent, QPainter, QScreen
 from PySide6.QtWidgets import QLabel, QPushButton, QVBoxLayout, QWidget
 
+from eye_rest.gamepad import (
+    XINPUT_GAMEPAD_ALL_BUTTONS_MASK,
+    XINPUT_GAMEPAD_SKIP_MASK,
+)
 from eye_rest.timer import format_duration
+
+GRACE_PERIOD_SECONDS = 1.0
+_MODIFIER_KEYS = frozenset(
+    {
+        Qt.Key.Key_Shift,
+        Qt.Key.Key_Control,
+        Qt.Key.Key_Alt,
+        Qt.Key.Key_AltGr,
+        Qt.Key.Key_Meta,
+    }
+)
 
 
 _SKIP_BUTTON_STYLE = """
@@ -59,12 +77,17 @@ class MonitorOverlay(QWidget):
         *,
         is_primary: bool,
         is_long_break: bool = False,
+        grace_period_seconds: float = GRACE_PERIOD_SECONDS,
+        clock: Callable[[], float] = time.monotonic,
     ) -> None:
         super().__init__(None)
         self._screen = screen
         self._is_primary = is_primary
         self._is_long_break = is_long_break
         self._is_complete = False
+        self._grace_period_seconds = grace_period_seconds
+        self._clock = clock
+        self._shown_at: float | None = None
 
         self.setWindowFlags(
             Qt.WindowType.FramelessWindowHint
@@ -140,22 +163,38 @@ class MonitorOverlay(QWidget):
         painter.fillRect(self.rect(), QColor(14, 17, 22))
         painter.end()
 
+    def is_in_grace_period(self) -> bool:
+        """Return True while initial accidental inputs should be ignored."""
+        if self._is_complete or self._shown_at is None:
+            return False
+        return (self._clock() - self._shown_at) < self._grace_period_seconds
+
+    def mark_shown(self) -> None:
+        """Record when the overlay became active for grace-period timing."""
+        self._shown_at = self._clock()
+
     def keyPressEvent(self, event: QKeyEvent) -> None:  # noqa: N802 (Qt override)
+        if event.isAutoRepeat():
+            event.accept()
+            return
         if self._is_complete:
-            if event.key() in (
-                Qt.Key.Key_Escape,
-                Qt.Key.Key_Return,
-                Qt.Key.Key_Enter,
-                Qt.Key.Key_Space,
-            ):
+            if event.key() not in _MODIFIER_KEYS:
                 self.dismiss_requested.emit()
                 event.accept()
                 return
         elif event.key() == Qt.Key.Key_Escape:
-            self.skip_requested.emit()
+            if not self.is_in_grace_period():
+                self.skip_requested.emit()
             event.accept()
             return
         super().keyPressEvent(event)
+
+    def mousePressEvent(self, event: QMouseEvent) -> None:  # noqa: N802 (Qt override)
+        if self._is_complete:
+            self.dismiss_requested.emit()
+            event.accept()
+            return
+        super().mousePressEvent(event)
 
     def update_countdown(self, remaining_seconds: int) -> None:
         if self._countdown_label is not None:
@@ -168,9 +207,9 @@ class MonitorOverlay(QWidget):
             self._countdown_label.setText("00:00")
         if self._cue_label is not None:
             done_text = (
-                "Long break complete · Click Continue to resume"
+                "Long break complete · Press any key or click to resume"
                 if self._is_long_break
-                else "Break complete · Click Continue to resume"
+                else "Break complete · Press any key or click to resume"
             )
             self._cue_label.setText(done_text)
             self._cue_label.setStyleSheet(
@@ -191,6 +230,7 @@ class MonitorOverlay(QWidget):
             self.setFocus()
 
     def fade_in(self, target_opacity: float = 0.96, duration_ms: int = 350) -> None:
+        self.mark_shown()
         self.setGeometry(self._screen.geometry())
         self.setWindowOpacity(0.0)
         self.show()
@@ -232,18 +272,49 @@ class MultiMonitorOverlayManager(QObject):
     skip_requested = Signal()
     dismiss_requested = Signal()
 
-    def __init__(self, parent: QObject | None = None) -> None:
+    def __init__(
+        self,
+        parent: QObject | None = None,
+        *,
+        grace_period_seconds: float = GRACE_PERIOD_SECONDS,
+        clock: Callable[[], float] = time.monotonic,
+    ) -> None:
         super().__init__(parent)
         self._overlays: list[MonitorOverlay] = []
+        self._is_complete = False
+        self._grace_period_seconds = grace_period_seconds
+        self._clock = clock
+        self._opened_at: float | None = None
 
     @property
     def is_active(self) -> bool:
         return bool(self._overlays)
 
+    def _is_in_grace_period(self) -> bool:
+        if self._is_complete or self._opened_at is None:
+            return False
+        return (self._clock() - self._opened_at) < self._grace_period_seconds
+
+    def handle_gamepad_buttons(self, button_mask: int) -> bool:
+        """Handle newly pressed XInput buttons respecting grace period and phase."""
+        if not self._overlays or not button_mask:
+            return False
+        if self._is_complete:
+            if button_mask & XINPUT_GAMEPAD_ALL_BUTTONS_MASK:
+                self.dismiss_requested.emit()
+                return True
+            return False
+        if not self._is_in_grace_period() and (button_mask & XINPUT_GAMEPAD_SKIP_MASK):
+            self.skip_requested.emit()
+            return True
+        return False
+
     def show_break(
         self, remaining_seconds: int, *, is_long_break: bool = False
     ) -> None:
         self.hide_break(immediate=True)
+        self._is_complete = False
+        self._opened_at = self._clock()
         primary = QGuiApplication.primaryScreen()
         screens = QGuiApplication.screens()
         if not screens and primary is not None:
@@ -252,7 +323,11 @@ class MultiMonitorOverlayManager(QObject):
         for screen in screens:
             is_primary = screen == primary or (primary is None and not self._overlays)
             overlay = MonitorOverlay(
-                screen, is_primary=is_primary, is_long_break=is_long_break
+                screen,
+                is_primary=is_primary,
+                is_long_break=is_long_break,
+                grace_period_seconds=self._grace_period_seconds,
+                clock=self._clock,
             )
             overlay.update_countdown(remaining_seconds)
             overlay.skip_requested.connect(self.skip_requested.emit)
@@ -265,10 +340,13 @@ class MultiMonitorOverlayManager(QObject):
             overlay.update_countdown(remaining_seconds)
 
     def show_break_complete(self) -> None:
+        self._is_complete = True
         for overlay in self._overlays:
             overlay.show_complete()
 
     def hide_break(self, *, immediate: bool = False) -> None:
+        self._is_complete = False
+        self._opened_at = None
         overlays = self._overlays
         self._overlays = []
         for overlay in overlays:
